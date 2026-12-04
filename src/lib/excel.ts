@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import type { AnswerOption } from "@/types/quiz";
+import type { CorrectAnswerValue } from "@/types/quiz";
 import {
   DUMMY_OPERATORS,
   DUMMY_QUESTIONS,
@@ -15,7 +15,7 @@ export interface ParsedQuestionRow {
   option_b: string;
   option_c: string;
   option_d: string;
-  correct_answer: AnswerOption;
+  correct_answer: CorrectAnswerValue;
 }
 
 export interface ParsedOperatorRow {
@@ -160,11 +160,17 @@ export function parseQuestionsExcel(buffer: Buffer): {
     if (!optionC) rowErrors.push("Pilihan C kosong");
     if (!optionD) rowErrors.push("Pilihan D kosong");
 
-    // Toleransi format seperti "Pilihan B" atau "B." -> ambil huruf A-D
-    let cleanAnswer = rawAnswer.replace(/^PILIHAN\s*/i, "").replace(/\.$/, "");
-    if (!["A", "B", "C", "D"].includes(cleanAnswer)) {
+    // Toleransi format seperti "Pilihan B", "B.", atau "SURVEI"/"SURVEY" (semua jawaban benar)
+    let cleanAnswer = rawAnswer
+      .replace(/^PILIHAN\s*/i, "")
+      .replace(/\.$/, "")
+      .trim();
+    if (cleanAnswer === "SURVEY") {
+      cleanAnswer = "SURVEI";
+    }
+    if (!["A", "B", "C", "D", "SURVEI"].includes(cleanAnswer)) {
       rowErrors.push(
-        `Jawaban Benar "${rawAnswer || "(kosong)"}" tidak valid (harus A, B, C, atau D)`
+        `Jawaban Benar "${rawAnswer || "(kosong)"}" tidak valid (harus A, B, C, D, atau SURVEI)`
       );
       cleanAnswer = "";
     }
@@ -181,7 +187,7 @@ export function parseQuestionsExcel(buffer: Buffer): {
       option_b: optionB,
       option_c: optionC,
       option_d: optionD,
-      correct_answer: cleanAnswer as AnswerOption,
+      correct_answer: cleanAnswer as CorrectAnswerValue,
     });
   });
 
@@ -396,7 +402,7 @@ export function buildQuestionsTemplateWorkbook(
     ["2. Kolom wajib diisi: Fokus Section, Pertanyaan, Pilihan A, Pilihan B, Pilihan C, Pilihan D, Jawaban Benar."],
     ["3. Kolom 'Fokus Section' digunakan untuk mengelompokkan pertanyaan per topik/bagian (mis. K3 & Keselamatan Kerja, Kualitas & Standar Produk, 5R, SOP)."],
     ["   Pertanyaan dengan nama Fokus Section yang sama akan otomatis dikelompokkan dalam 1 bagian dan dihitung skor per section-nya."],
-    ["4. Kolom 'Jawaban Benar' hanya boleh berisi salah satu huruf: A, B, C, atau D."],
+    ["4. Kolom 'Jawaban Benar' berisi huruf A, B, C, D, atau 'SURVEI' (khusus pertanyaan survei — semua pilihan jawaban dianggap benar)."],
     ["5. 5 baris yang ada di sheet pertama adalah contoh (dummy). Hapus atau timpa dengan pertanyaan real Anda."],
     ["6. PERHATIAN: Setiap kali file ini di-upload di halaman Admin, seluruh pertanyaan aktif sebelumnya akan DITIMPA (diganti) dengan isi file baru ini."],
     ["7. Riwayat hasil submit operator sebelumnya tetap aman tersimpan di database."],

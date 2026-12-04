@@ -122,7 +122,7 @@ Seluruh tabel mengaktifkan **Row Level Security (RLS)** tanpa policy publik (`an
 Header baris 1 (sheet pertama):
 `No` (opsional) | `Fokus Section` (wajib) | `Pertanyaan` | `Pilihan A` | `Pilihan B` | `Pilihan C` | `Pilihan D` | `Jawaban Benar`
 - `Fokus Section` menerima alias fleksibel (`Fokus Section`, `Section`, `Fokus`, `Bagian`, `Kategori`, `Topik`). Pertanyaan dengan `Fokus Section` yang sama (case-insensitive) otomatis dikelompokkan bersama dan diberi `order_no` berurutan di dalam section-nya.
-- `Jawaban Benar` menerima `A`, `B`, `C`, atau `D` (case-insensitive, toleran `Pilihan B` / `B.`).
+- `Jawaban Benar` menerima `A`, `B`, `C`, `D`, atau `SURVEI` (case-insensitive, toleran `Pilihan B` / `B.` / `SURVEY`). Jika diisi `SURVEI`, seluruh pilihan jawaban (A–D) otomatis dianggap **BENAR** saat penilaian.
 - Parser (`src/lib/excel.ts`) mencocokkan nama header secara fleksibel (abaikan spasi/tanda baca/kapitalisasi).
 - Jika ada baris invalid, upload ditolak total (`400`) dengan pesan error spesifik per nomor baris Excel, dan soal lama tetap aman.
 
@@ -206,7 +206,7 @@ Header baris 1:
 
 ## 10. Titik Progress Terakhir (Last Progress Checkpoint)
 
-**Status Saat Ini:** `MVP COMPLETE + DATA NIK REAL (1.180 NIK) + FOKUS SECTION PERTANYAAN — MENUNGGU SETUP SUPABASE, SOAL REAL & DEPLOY VERCEL`
+**Status Saat Ini:** `DATABASE SUPABASE (PostTest-Project) 100% SIAP (4 TABEL + RLS + 2 RPC + 1.180 NIK REAL) — SIAP TEST LOKAL, UPLOAD SOAL REAL & DEPLOY VERCEL`
 
 ### Selesai (`[x]`)
 - [x] Inisialisasi Next.js 15 + TypeScript + Tailwind CSS v4 + `@supabase/supabase-js` + `xlsx` + `lucide-react`.
@@ -218,10 +218,9 @@ Header baris 1:
 - [x] Verifikasi TypeScript (`tsc --noEmit`), produksi build (`next build`), dan validasi pembacaan template Excel.
 - [x] Pembuatan & pembaruan dokumen acuan `PROJECT_CONTEXT.md` dan panduan `README.md`.
 - [x] Proses data NIK real (1.180 NIK Sewing & Finishing) → `data/nik-operator-clean.xlsx` + `data/seed-operators.sql`; parser NIK mendukung format HR asli.
+- [x] Upload skema 4 tabel + index + RLS + 2 RPC atomik (`replace_all_questions`, `replace_all_operators`) + 5 soal dummy (4 Fokus Section) + **1.180 NIK real aktif** ke Supabase project `PostTest-Project` (`kgajtpoklapuggulwkic`); 5 NIK dummy dinonaktifkan (`is_active = false`).
 
 ### Langkah Berikutnya (Menunggu Aksi User / Sesi Berikutnya)
-- [ ] User membuat project di Supabase & menjalankan `supabase/schema.sql` di SQL Editor.
-- [ ] Import NIK real: jalankan `data/seed-operators.sql` di SQL Editor **atau** upload `data/nik-operator-clean.xlsx` (atau file asli `data_OP.xlsx`) di `/admin` → tab Database NIK.
 - [ ] Keputusan user: apakah 117 karyawan JOIN (dept. QC/Cutting/IE/Warehouse/dll.) juga perlu ikut kuisioner?
 - [ ] User mengisi `.env.local` (untuk test lokal) atau langsung push repo ke GitHub & deploy ke Vercel dengan 4 Environment Variables.
 - [ ] User mengisi/mengupload file Excel **Pertanyaan real** menggunakan `templates/template-pertanyaan-kuisioner.xlsx` lewat `/admin` → tab **Upload Pertanyaan** (otomatis menimpa 5 soal dummy).

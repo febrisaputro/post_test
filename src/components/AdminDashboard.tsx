@@ -701,8 +701,16 @@ export default function AdminDashboard() {
                                 </span>
                                 {q.question_text}
                               </p>
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 shrink-0">
-                                Kunci: {q.correct_answer}
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
+                                  q.correct_answer === "SURVEI"
+                                    ? "bg-blue-100 text-blue-800"
+                                    : "bg-emerald-100 text-emerald-800"
+                                }`}
+                              >
+                                {q.correct_answer === "SURVEI"
+                                  ? "SURVEI (Semua Benar)"
+                                  : `Kunci: ${q.correct_answer}`}
                               </span>
                             </div>
 
@@ -1121,8 +1129,18 @@ export default function AdminDashboard() {
                           {getOptionText(item, item.selected_answer)}
                         </p>
                         <p className="text-emerald-800">
-                          <strong>Jawaban Benar:</strong> {item.correct_answer}.{" "}
-                          {getOptionText(item, item.correct_answer)}
+                          <strong>Jawaban Benar:</strong>{" "}
+                          {item.correct_answer === "SURVEI" ? (
+                            "SURVEI (Semua jawaban dianggap benar)"
+                          ) : (
+                            <>
+                              {item.correct_answer}.{" "}
+                              {getOptionText(
+                                item,
+                                item.correct_answer as AnswerOption
+                              )}
+                            </>
+                          )}
                         </p>
                       </div>
                     </div>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type {
   AnswerOption,
+  CorrectAnswerValue,
   SectionScoreSummary,
   SubmissionAnswerResult,
 } from "@/types/quiz";
@@ -80,8 +81,10 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const correctAns = String(q.correct_answer).trim().toUpperCase() as AnswerOption;
-      const isCorrect = selected === correctAns;
+      const correctAns = String(q.correct_answer)
+        .trim()
+        .toUpperCase() as CorrectAnswerValue;
+      const isCorrect = correctAns === "SURVEI" || selected === correctAns;
       if (isCorrect) correctCount += 1;
 
       gradedDetails.push({

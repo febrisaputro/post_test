@@ -120,7 +120,7 @@ const wsQGuide = XLSX.utils.aoa_to_sheet([
   ["2. Kolom wajib diisi: Fokus Section, Pertanyaan, Pilihan A, Pilihan B, Pilihan C, Pilihan D, Jawaban Benar."],
   ["3. Kolom 'Fokus Section' digunakan untuk mengelompokkan pertanyaan per topik/bagian (mis. K3 & Keselamatan Kerja, Kualitas & Standar Produk, 5R, SOP)."],
   ["   Pertanyaan dengan nama Fokus Section yang sama akan otomatis dikelompokkan dalam 1 bagian dan dihitung skor per section-nya."],
-  ["4. Kolom 'Jawaban Benar' hanya boleh berisi huruf: A, B, C, atau D."],
+  ["4. Kolom 'Jawaban Benar' berisi huruf A, B, C, D, atau 'SURVEI' (khusus pertanyaan survei — semua pilihan jawaban dianggap benar)."],
   ["5. 5 baris contoh yang tersedia adalah pertanyaan dummy. Hapus atau ganti dengan soal real Anda."],
   ["6. Setiap upload file pertanyaan di Admin Panel akan MENIMPA seluruh pertanyaan sebelumnya."],
 ]);

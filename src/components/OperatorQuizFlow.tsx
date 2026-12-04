@@ -727,10 +727,10 @@ export default function OperatorQuizFlow() {
                           item,
                           item.selected_answer
                         );
-                        const correctText = getOptionText(
-                          item,
-                          item.correct_answer
-                        );
+                        const isSurvey = item.correct_answer === "SURVEI";
+                        const correctText = isSurvey
+                          ? ""
+                          : getOptionText(item, item.correct_answer as AnswerOption);
 
                         return (
                           <div
@@ -801,14 +801,22 @@ export default function OperatorQuizFlow() {
                               {/* Jawaban Benar (selalu ditampilkan dengan jelas) */}
                               <div className="p-3.5 rounded-xl border bg-emerald-50/80 border-emerald-300 text-emerald-950 text-sm">
                                 <p className="text-xs font-bold uppercase tracking-wide text-emerald-700 mb-0.5">
-                                  Jawaban yang Benar
+                                  {isSurvey
+                                    ? "Pertanyaan Survei"
+                                    : "Jawaban yang Benar"}
                                 </p>
-                                <p className="font-semibold">
-                                  <span className="font-bold">
-                                    {item.correct_answer}.
-                                  </span>{" "}
-                                  {correctText}
-                                </p>
+                                {isSurvey ? (
+                                  <p className="font-semibold">
+                                    SURVEI — Semua pilihan jawaban dianggap benar.
+                                  </p>
+                                ) : (
+                                  <p className="font-semibold">
+                                    <span className="font-bold">
+                                      {item.correct_answer}.
+                                    </span>{" "}
+                                    {correctText}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </div>

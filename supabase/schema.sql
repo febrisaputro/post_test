@@ -32,7 +32,7 @@ create table if not exists public.questions (
   option_b text not null,
   option_c text not null,
   option_d text not null,
-  correct_answer text not null check (correct_answer in ('A', 'B', 'C', 'D')),
+  correct_answer text not null check (correct_answer in ('A', 'B', 'C', 'D', 'SURVEI')),
   created_at timestamptz not null default now()
 );
 
@@ -41,6 +41,8 @@ create index if not exists idx_questions_order_no on public.questions (order_no)
 -- Kolom tambahan (aman untuk database yang sudah dibuat sebelumnya)
 alter table public.questions add column if not exists focus_section text not null default 'Umum';
 create index if not exists idx_questions_focus_section on public.questions (focus_section);
+alter table public.questions drop constraint if exists questions_correct_answer_check;
+alter table public.questions add constraint questions_correct_answer_check check (correct_answer in ('A', 'B', 'C', 'D', 'SURVEI'));
 
 -- 3. Tabel Header Hasil Submit Kuisioner
 create table if not exists public.submissions (
@@ -72,7 +74,7 @@ create table if not exists public.submission_answers (
   option_c text not null,
   option_d text not null,
   selected_answer text not null check (selected_answer in ('A', 'B', 'C', 'D')),
-  correct_answer text not null check (correct_answer in ('A', 'B', 'C', 'D')),
+  correct_answer text not null check (correct_answer in ('A', 'B', 'C', 'D', 'SURVEI')),
   is_correct boolean not null
 );
 
@@ -80,6 +82,8 @@ create index if not exists idx_submission_answers_submission_id on public.submis
 
 -- Kolom tambahan (aman untuk database yang sudah dibuat sebelumnya)
 alter table public.submission_answers add column if not exists focus_section text not null default 'Umum';
+alter table public.submission_answers drop constraint if exists submission_answers_correct_answer_check;
+alter table public.submission_answers add constraint submission_answers_correct_answer_check check (correct_answer in ('A', 'B', 'C', 'D', 'SURVEI'));
 
 -- 5. RPC Atomic: Timpa seluruh pertanyaan saat Admin upload Excel baru
 create or replace function public.replace_all_questions(p_questions jsonb)
@@ -153,13 +157,20 @@ begin
 end;
 $$;
 
--- 7. Row Level Security (RLS)
+-- 7. Row Level Security (RLS) & Hak Akses service_role
 -- Kunci akses langsung dari browser (anon key). Seluruh akses dilakukan
 -- lewat Next.js API Route di server menggunakan SUPABASE_SERVICE_ROLE_KEY.
 alter table public.operators enable row level security;
 alter table public.questions enable row level security;
 alter table public.submissions enable row level security;
 alter table public.submission_answers enable row level security;
+
+grant usage on schema public to service_role;
+grant all privileges on table public.operators to service_role;
+grant all privileges on table public.questions to service_role;
+grant all privileges on table public.submissions to service_role;
+grant all privileges on table public.submission_answers to service_role;
+grant all privileges on all sequences in schema public to service_role;
 
 revoke all on function public.replace_all_questions(jsonb) from public, anon, authenticated;
 grant execute on function public.replace_all_questions(jsonb) to service_role;

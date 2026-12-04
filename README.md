@@ -70,7 +70,7 @@ Aplikasi kuisioner pilihan ganda (A–D) untuk operator dengan verifikasi NIK te
 ## Template Excel
 
 Dua file template siap pakai sudah tersedia di folder `templates/`:
-- `templates/template-pertanyaan-kuisioner.xlsx` — kolom: `No`, `Fokus Section`, `Pertanyaan`, `Pilihan A`, `Pilihan B`, `Pilihan C`, `Pilihan D`, `Jawaban Benar` (`A`/`B`/`C`/`D`).
+- `templates/template-pertanyaan-kuisioner.xlsx` — kolom: `No`, `Fokus Section`, `Pertanyaan`, `Pilihan A`, `Pilihan B`, `Pilihan C`, `Pilihan D`, `Jawaban Benar` (`A`/`B`/`C`/`D`/`SURVEI`).
 - `templates/template-nik-operator.xlsx` — kolom: `NIK`, `Nama`, `Departemen`, `Jabatan`.
 
 Untuk men-generate ulang kedua template dari kode:

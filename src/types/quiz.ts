@@ -1,4 +1,5 @@
 export type AnswerOption = "A" | "B" | "C" | "D";
+export type CorrectAnswerValue = AnswerOption | "SURVEI";
 
 export interface OperatorRecord {
   id: string;
@@ -24,7 +25,7 @@ export interface PublicQuestion {
 
 /** Pertanyaan lengkap untuk server & halaman Admin */
 export interface AdminQuestion extends PublicQuestion {
-  correct_answer: AnswerOption;
+  correct_answer: CorrectAnswerValue;
   created_at?: string;
 }
 
@@ -38,7 +39,7 @@ export interface SubmissionAnswerResult {
   option_c: string;
   option_d: string;
   selected_answer: AnswerOption;
-  correct_answer: AnswerOption;
+  correct_answer: CorrectAnswerValue;
   is_correct: boolean;
 }
 
