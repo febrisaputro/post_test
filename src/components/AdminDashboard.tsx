@@ -6,6 +6,7 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  BarChart3,
   CheckCircle2,
   ClipboardList,
   Download,
@@ -454,6 +455,13 @@ export default function AdminDashboard() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/report"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-lg transition-colors"
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>Report</span>
+            </Link>
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-600 hover:text-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-50 transition-colors"
@@ -951,6 +959,13 @@ export default function AdminDashboard() {
                     className="pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:border-blue-500 outline-none"
                   />
                 </div>
+                <Link
+                  href="/report"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors"
+                >
+                  <BarChart3 className="w-4 h-4" />
+                  <span>Buka Report Lengkap</span>
+                </Link>
                 <a
                   href="/api/admin/results?export=xlsx"
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors"

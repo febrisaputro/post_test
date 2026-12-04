@@ -69,6 +69,9 @@
 | `src/components/OperatorQuizFlow.tsx` | UI lengkap 3-tahap Operator: Login NIK → Pengisian Soal A–D → Hasil & Kunci Jawaban. |
 | `src/app/admin/page.tsx` | Halaman Admin (render `AdminDashboard`). |
 | `src/components/AdminDashboard.tsx` | UI Admin: Login Admin + 3 Tab (Upload Pertanyaan, Database NIK, Rekap Hasil + Modal Detail). |
+| `src/app/report/page.tsx` | Halaman Report khusus (render `ReportDashboard`). |
+| `src/components/ReportDashboard.tsx` | UI Report: Filter dinamis (departemen, NIK, nama, skor), Export Excel (lengkap/terfilter/belum isi), Rekap per Departemen, & Daftar Belum Isi per Departemen. |
+| `src/app/api/admin/report/route.ts` | `GET` data report lengkap (paginated fetch >1.000 baris), rekap per departemen, daftar belum isi, dan `?export=xlsx` terfilter (multi-sheet). |
 | `src/app/api/quiz/verify-nik/route.ts` | `POST` verifikasi NIK terdaftar & kembalikan daftar soal tanpa `correct_answer`. |
 | `src/app/api/quiz/submit/route.ts` | `POST` validasi jawaban, grading di server, simpan ke DB, kembalikan skor + kunci jawaban. |
 | `src/app/api/admin/auth/route.ts` | `GET`/`POST`/`DELETE` cek sesi, login, dan logout admin. |
@@ -209,6 +212,14 @@ Header baris 1:
   - API (`src/app/api/quiz/submit/route.ts`, `src/app/api/admin/results/route.ts`): dukung flag `isTimeout`, izinkan jawaban kosong saat timeout (`selected_answer: null`, `is_correct: false`), kembalikan `is_timeout` & `unanswered_count`.
   - UI Operator (`src/components/OperatorQuizFlow.tsx`): bar countdown `sticky top-0 z-30` di paling atas (berbasis deadline wall-clock 20 menit sejak login, tetap akurat saat tab/layar sleep), warna dinamis (normal/warning ≤5 mnt/critical ≤1 mnt), auto-submit otomatis saat 00:00, serta tampilan hasil untuk soal `TIDAK DIJAWAB`.
   - UI Admin (`src/components/AdminDashboard.tsx`): badge `Waktu Habis (Auto-Submit)` di tabel rekap dan tampilan aman untuk `selected_answer = null` di modal detail.
+
+### Sesi 5 (2026-12-04) — Halaman Report Dinamis, Export Excel & Monitoring Belum Isi per Departemen
+- **Permintaan User:** Buat halaman khusus Report dengan: (1) filter dinamis berdasarkan departemen, NIK, nama, dan skor; (2) export ke Excel; (3) tampilan data siapa yang belum mengisi per departemen.
+- **Perubahan:**
+  - API (`src/app/api/admin/report/route.ts`): endpoint ber-auth admin yang mengambil **seluruh** operator aktif & submission dengan paginasi `.range()` (menghindari batas 1.000 baris PostgREST), menghitung rekap progres & rata-rata skor per departemen, daftar operator belum isi, serta mendukung `?export=xlsx` sesuai filter dinamis aktif (`scope=all|submissions|unsubmitted`).
+  - Excel Builder (`src/lib/excel.ts`): tambah `buildReportExportWorkbook` (multi-sheet `Hasil Kuisioner`, `Belum Isi`, `Rekap Departemen` + format teks untuk NIK agar nol di depan utuh).
+  - Halaman Report (`src/app/report/page.tsx`, `src/components/ReportDashboard.tsx`): KPI dinamis, filter real-time (Departemen, NIK, Nama, rentang/preset Skor, toggle submit terakhir per NIK), 3 tab (Hasil Kuisioner sortable + modal detail, Rekap per Departemen, Belum Isi per Departemen mode grup/tabel), dan tombol Export Excel di setiap tampilan.
+  - Navigasi: tambah link `/report` pada header `/admin`, tab Rekap Hasil `/admin`, dan header halaman login `/`.
 
 ---
 

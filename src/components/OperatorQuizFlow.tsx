@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowRight,
   Award,
+  BarChart3,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -466,6 +467,15 @@ export default function OperatorQuizFlow() {
                 <LogOut className="w-4 h-4" />
                 <span>Keluar</span>
               </button>
+            )}
+            {step === "login" && (
+              <Link
+                href="/report"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-600 hover:text-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-50 transition-colors"
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>Report</span>
+              </Link>
             )}
             <Link
               href="/admin"

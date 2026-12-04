@@ -72,10 +72,42 @@ export interface SubmissionSummary {
   nik: string;
   operator_name: string;
   departemen: string;
+  jabatan?: string;
   total_questions: number;
   correct_count: number;
   wrong_count: number;
   score_percent: number;
   is_timeout?: boolean;
   submitted_at: string;
+}
+
+export interface DepartmentReportSummary {
+  departemen: string;
+  total_operator: number;
+  sudah_isi: number;
+  belum_isi: number;
+  persentase_isi: number;
+  avg_score: number | null;
+}
+
+export interface UnsubmittedOperator {
+  id: string;
+  nik: string;
+  nama: string;
+  departemen: string;
+  jabatan: string;
+}
+
+export interface ReportPayload {
+  departments: string[];
+  department_summary: DepartmentReportSummary[];
+  unsubmitted_operators: UnsubmittedOperator[];
+  submissions: SubmissionSummary[];
+  totals: {
+    total_operator: number;
+    sudah_isi: number;
+    belum_isi: number;
+    persentase_isi: number;
+    total_submissions: number;
+  };
 }

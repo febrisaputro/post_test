@@ -1,5 +1,10 @@
 import * as XLSX from "xlsx";
-import type { CorrectAnswerValue } from "@/types/quiz";
+import type {
+  CorrectAnswerValue,
+  DepartmentReportSummary,
+  SubmissionSummary,
+  UnsubmittedOperator,
+} from "@/types/quiz";
 import {
   DUMMY_OPERATORS,
   DUMMY_QUESTIONS,
@@ -497,6 +502,161 @@ export function buildResultsExportWorkbook(
     { wch: 12 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, "Rekap Hasil");
+
+  return Buffer.from(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+}
+
+export type ReportExportScope = "all" | "submissions" | "unsubmitted";
+
+/**
+ * Export laporan dinamis ke buffer .xlsx (multi-sheet):
+ * - scope "all": Hasil Kuisioner + Rekap per Departemen + Belum Isi
+ * - scope "submissions": hanya Hasil Kuisioner (sesuai filter aktif)
+ * - scope "unsubmitted": Belum Isi + Rekap per Departemen (sesuai filter aktif)
+ */
+export function buildReportExportWorkbook(params: {
+  scope: ReportExportScope;
+  submissions: SubmissionSummary[];
+  departmentSummary: DepartmentReportSummary[];
+  unsubmittedOperators: UnsubmittedOperator[];
+}): Buffer {
+  const wb = XLSX.utils.book_new();
+  const { scope, submissions, departmentSummary, unsubmittedOperators } = params;
+
+  if (scope === "all" || scope === "submissions") {
+    const subRows: (string | number)[][] = [
+      [
+        "No",
+        "Waktu Submit",
+        "NIK",
+        "Nama Operator",
+        "Departemen",
+        "Jabatan",
+        "Benar",
+        "Salah",
+        "Total Soal",
+        "Skor (%)",
+        "Keterangan",
+      ],
+      ...submissions.map((s, idx) => [
+        idx + 1,
+        new Date(s.submitted_at).toLocaleString("id-ID", {
+          timeZone: "Asia/Jakarta",
+        }),
+        s.nik,
+        s.operator_name || "-",
+        s.departemen || "(Tanpa Departemen)",
+        s.jabatan || "-",
+        s.correct_count,
+        s.wrong_count,
+        s.total_questions,
+        Number(s.score_percent),
+        s.is_timeout ? "Auto-Submit (Waktu Habis)" : "Normal",
+      ]),
+    ];
+
+    const wsSub = XLSX.utils.aoa_to_sheet(subRows);
+    // Pastikan kolom NIK (kolom C / index 2) bertipe teks agar nol di depan tidak hilang
+    for (let r = 1; r < subRows.length; r++) {
+      const cellRef = XLSX.utils.encode_cell({ r, c: 2 });
+      if (wsSub[cellRef]) {
+        wsSub[cellRef].t = "s";
+        wsSub[cellRef].z = "@";
+      }
+    }
+    wsSub["!cols"] = [
+      { wch: 6 },
+      { wch: 22 },
+      { wch: 14 },
+      { wch: 28 },
+      { wch: 24 },
+      { wch: 20 },
+      { wch: 9 },
+      { wch: 9 },
+      { wch: 11 },
+      { wch: 11 },
+      { wch: 26 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsSub, "Hasil Kuisioner");
+  }
+
+  if (scope === "all" || scope === "unsubmitted") {
+    const unsubRows: (string | number)[][] = [
+      ["No", "Departemen", "NIK", "Nama Operator", "Jabatan", "Status"],
+      ...unsubmittedOperators.map((op, idx) => [
+        idx + 1,
+        op.departemen || "(Tanpa Departemen)",
+        op.nik,
+        op.nama || "-",
+        op.jabatan || "-",
+        "Belum Mengisi",
+      ]),
+    ];
+
+    const wsUnsub = XLSX.utils.aoa_to_sheet(unsubRows);
+    for (let r = 1; r < unsubRows.length; r++) {
+      const cellRef = XLSX.utils.encode_cell({ r, c: 2 });
+      if (wsUnsub[cellRef]) {
+        wsUnsub[cellRef].t = "s";
+        wsUnsub[cellRef].z = "@";
+      }
+    }
+    wsUnsub["!cols"] = [
+      { wch: 6 },
+      { wch: 24 },
+      { wch: 14 },
+      { wch: 30 },
+      { wch: 22 },
+      { wch: 16 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsUnsub, "Belum Isi");
+
+    const totalOp = departmentSummary.reduce(
+      (sum, d) => sum + d.total_operator,
+      0
+    );
+    const totalSudah = departmentSummary.reduce(
+      (sum, d) => sum + d.sudah_isi,
+      0
+    );
+    const totalBelum = totalOp - totalSudah;
+    const totalPct =
+      totalOp > 0 ? Number(((totalSudah / totalOp) * 100).toFixed(2)) : 0;
+
+    const deptRows: (string | number)[][] = [
+      [
+        "No",
+        "Departemen",
+        "Total Operator",
+        "Sudah Isi",
+        "Belum Isi",
+        "Persentase Isi (%)",
+        "Rata-rata Skor (%)",
+      ],
+      ...departmentSummary.map((d, idx) => [
+        idx + 1,
+        d.departemen,
+        d.total_operator,
+        d.sudah_isi,
+        d.belum_isi,
+        d.persentase_isi,
+        d.avg_score !== null ? d.avg_score : "-",
+      ]),
+      ["", "TOTAL", totalOp, totalSudah, totalBelum, totalPct, ""],
+    ];
+
+    const wsDept = XLSX.utils.aoa_to_sheet(deptRows);
+    wsDept["!cols"] = [
+      { wch: 6 },
+      { wch: 26 },
+      { wch: 16 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 18 },
+      { wch: 18 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsDept, "Rekap Departemen");
+  }
 
   return Buffer.from(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
 }
