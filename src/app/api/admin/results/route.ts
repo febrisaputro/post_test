@@ -53,7 +53,7 @@ export async function GET(request: Request) {
     const { data: submissions, error } = await supabase
       .from("submissions")
       .select(
-        "id, nik, operator_name, departemen, total_questions, correct_count, wrong_count, score_percent, submitted_at"
+        "id, nik, operator_name, departemen, total_questions, correct_count, wrong_count, score_percent, is_timeout, submitted_at"
       )
       .order("submitted_at", { ascending: false })
       .limit(500);

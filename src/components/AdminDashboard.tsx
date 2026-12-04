@@ -987,7 +987,14 @@ export default function AdminDashboard() {
                     filteredSubmissions.map((s) => (
                       <tr key={s.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
-                          {new Date(s.submitted_at).toLocaleString("id-ID")}
+                          <div>
+                            {new Date(s.submitted_at).toLocaleString("id-ID")}
+                          </div>
+                          {s.is_timeout && (
+                            <span className="inline-flex mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                              Waktu Habis (Auto-Submit)
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 font-mono font-semibold text-slate-900">
                           {s.nik}
@@ -1125,8 +1132,16 @@ export default function AdminDashboard() {
                       <div className="mt-2 text-xs space-y-1">
                         <p className="text-slate-700">
                           <strong>Jawaban Operator:</strong>{" "}
-                          {item.selected_answer}.{" "}
-                          {getOptionText(item, item.selected_answer)}
+                          {item.selected_answer ? (
+                            <>
+                              {item.selected_answer}.{" "}
+                              {getOptionText(item, item.selected_answer)}
+                            </>
+                          ) : (
+                            <span className="italic text-rose-700">
+                              Tidak dijawab (waktu habis)
+                            </span>
+                          )}
                         </p>
                         <p className="text-emerald-800">
                           <strong>Jawaban Benar:</strong>{" "}

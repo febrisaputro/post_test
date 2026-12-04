@@ -55,11 +55,15 @@ create table if not exists public.submissions (
   correct_count integer not null,
   wrong_count integer not null,
   score_percent numeric(5, 2) not null,
+  is_timeout boolean not null default false,
   submitted_at timestamptz not null default now()
 );
 
 create index if not exists idx_submissions_nik on public.submissions (nik);
 create index if not exists idx_submissions_submitted_at on public.submissions (submitted_at desc);
+
+-- Kolom tambahan (aman untuk database yang sudah dibuat sebelumnya)
+alter table public.submissions add column if not exists is_timeout boolean not null default false;
 
 -- 4. Tabel Detail Jawaban per Pertanyaan (Snapshot agar histori aman walau soal ditimpa)
 create table if not exists public.submission_answers (
@@ -73,7 +77,7 @@ create table if not exists public.submission_answers (
   option_b text not null,
   option_c text not null,
   option_d text not null,
-  selected_answer text not null check (selected_answer in ('A', 'B', 'C', 'D')),
+  selected_answer text check (selected_answer is null or selected_answer in ('A', 'B', 'C', 'D')),
   correct_answer text not null check (correct_answer in ('A', 'B', 'C', 'D', 'SURVEI')),
   is_correct boolean not null
 );
@@ -82,6 +86,9 @@ create index if not exists idx_submission_answers_submission_id on public.submis
 
 -- Kolom tambahan (aman untuk database yang sudah dibuat sebelumnya)
 alter table public.submission_answers add column if not exists focus_section text not null default 'Umum';
+alter table public.submission_answers alter column selected_answer drop not null;
+alter table public.submission_answers drop constraint if exists submission_answers_selected_answer_check;
+alter table public.submission_answers add constraint submission_answers_selected_answer_check check (selected_answer is null or selected_answer in ('A', 'B', 'C', 'D'));
 alter table public.submission_answers drop constraint if exists submission_answers_correct_answer_check;
 alter table public.submission_answers add constraint submission_answers_correct_answer_check check (correct_answer in ('A', 'B', 'C', 'D', 'SURVEI'));
 
@@ -99,7 +106,7 @@ begin
     raise exception 'Daftar pertanyaan tidak boleh kosong';
   end if;
 
-  delete from public.questions;
+  delete from public.questions where true;
 
   insert into public.questions (
     order_no,
@@ -141,7 +148,7 @@ begin
     raise exception 'Daftar NIK operator tidak boleh kosong';
   end if;
 
-  delete from public.operators;
+  delete from public.operators where true;
 
   insert into public.operators (nik, nama, departemen, jabatan, is_active)
   select

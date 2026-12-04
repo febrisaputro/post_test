@@ -14,10 +14,10 @@
 
 ### Alur Pengisian Operator (`/`)
 1. **Login NIK:** Operator memasukkan NIK. Sistem memvalidasi ke tabel `operators` (`is_active = true`). Hanya NIK terdaftar yang dapat masuk. Input otomatis di-`trim()` dan `UPPERCASE`.
-2. **Tampil Pertanyaan (Dikelompokkan per Fokus Section):** Menampilkan seluruh pertanyaan aktif (`questions`) berurutan (`order_no ASC`) dalam 1 halaman yang **dikelompokkan berdasarkan `focus_section`** (masing-masing section memiliki header, nomor section, dan indikator progres terjawab) beserta pilihan ganda A–D. **Kunci jawaban (`correct_answer`) TIDAK dikirim ke browser.**
-3. **Submit Jawaban:** Operator wajib menjawab semua pertanyaan sebelum submit. Validasi dilakukan di client & server.
-4. **Simpan ke Database:** Server melakukan penilaian (*grading*), lalu menyimpan header ke `submissions` dan snapshot rincian tiap soal (termasuk `focus_section`) ke `submission_answers`.
-5. **Tampil Hasil, Skor per Fokus Section & Kunci Jawaban:** Langsung menampilkan skor total (jumlah benar, salah, persentase), **ringkasan skor per Fokus Section**, serta rincian tiap pertanyaan yang dikelompokkan per section: status **BENAR/SALAH**, jawaban yang dipilih operator, dan **jawaban yang benar (huruf A–D beserta teks pilihannya)**.
+2. **Tampil Pertanyaan & Timer 20 Menit (Sticky di Paling Atas):** Mulai dari login berhasil, sistem menjalankan hitung mundur **20 menit** dalam bar `sticky top-0` di bagian paling atas halaman agar selalu terlihat saat operator scroll ke bawah. Menampilkan seluruh pertanyaan aktif (`questions`) berurutan (`order_no ASC`) dalam 1 halaman yang **dikelompokkan berdasarkan `focus_section`** beserta pilihan ganda A–D. **Kunci jawaban (`correct_answer`) TIDAK dikirim ke browser.**
+3. **Submit Jawaban (Manual & Auto-Submit Timeout):** Operator yang submit manual sebelum 20 menit wajib menjawab semua pertanyaan. Jika waktu 20 menit habis, sistem otomatis melakukan **auto-submit** dan menyimpan data; sisa pertanyaan yang tidak terjawab disimpan dengan `selected_answer = NULL` dan **dihitung salah** (`is_correct = false`).
+4. **Simpan ke Database:** Server melakukan penilaian (*grading*), lalu menyimpan header ke `submissions` (termasuk flag `is_timeout`) dan snapshot rincian tiap soal (termasuk `focus_section`) ke `submission_answers`.
+5. **Tampil Hasil, Skor per Fokus Section & Kunci Jawaban:** Langsung menampilkan skor total (jumlah benar, salah, info tidak terjawab bila timeout, persentase), **ringkasan skor per Fokus Section**, serta rincian tiap pertanyaan yang dikelompokkan per section: status **BENAR/SALAH/TIDAK DIJAWAB**, jawaban yang dipilih operator, dan **jawaban yang benar (huruf A–D beserta teks pilihannya)**.
 
 ### Alur Admin (`/admin`)
 - Dilindungi login password berbasis `ADMIN_PASSWORD` + signed HTTP-only cookie (`kuisioner_admin_session`).
@@ -90,9 +90,9 @@ Seluruh tabel mengaktifkan **Row Level Security (RLS)** tanpa policy publik (`an
 2. **`public.questions`** *(soal aktif; ditimpa penuh setiap upload Excel)*
    - `id uuid PK`, `order_no integer NOT NULL`, `focus_section text NOT NULL DEFAULT 'Umum'` *(ditambah via `alter table ... add column if not exists`)*, `question_text text NOT NULL`, `option_a text NOT NULL`, `option_b text NOT NULL`, `option_c text NOT NULL`, `option_d text NOT NULL`, `correct_answer text CHECK IN ('A','B','C','D')`, `created_at timestamptz`.
 3. **`public.submissions`**
-   - `id uuid PK`, `operator_id uuid FK->operators(id) ON DELETE SET NULL`, `nik text NOT NULL`, `operator_name text`, `departemen text`, `total_questions integer`, `correct_count integer`, `wrong_count integer`, `score_percent numeric(5,2)`, `submitted_at timestamptz`.
+   - `id uuid PK`, `operator_id uuid FK->operators(id) ON DELETE SET NULL`, `nik text NOT NULL`, `operator_name text`, `departemen text`, `total_questions integer`, `correct_count integer`, `wrong_count integer`, `score_percent numeric(5,2)`, `is_timeout boolean DEFAULT false`, `submitted_at timestamptz`.
 4. **`public.submission_answers`** *(snapshot permanen agar histori aman saat `questions` ditimpa)*
-   - `id uuid PK`, `submission_id uuid FK->submissions(id) ON DELETE CASCADE`, `question_id uuid FK->questions(id) ON DELETE SET NULL`, `order_no integer`, `focus_section text NOT NULL DEFAULT 'Umum'` *(ditambah via `alter table ... add column if not exists`)*, `question_text text`, `option_a..d text`, `selected_answer text`, `correct_answer text`, `is_correct boolean`.
+   - `id uuid PK`, `submission_id uuid FK->submissions(id) ON DELETE CASCADE`, `question_id uuid FK->questions(id) ON DELETE SET NULL`, `order_no integer`, `focus_section text NOT NULL DEFAULT 'Umum'` *(ditambah via `alter table ... add column if not exists`)*, `question_text text`, `option_a..d text`, `selected_answer text NULL CHECK (selected_answer IS NULL OR selected_answer IN ('A','B','C','D'))`, `correct_answer text`, `is_correct boolean`.
 
 ### RPC Atomik (PostgreSQL `security definer`, hanya granted ke `service_role`)
 - `replace_all_questions(p_questions jsonb) returns integer` — `DELETE FROM questions` lalu `INSERT` semua soal baru dalam 1 transaksi.
@@ -201,6 +201,14 @@ Header baris 1:
   - Database (`supabase/schema.sql`): tambah kolom `focus_section` (default `'Umum'`) pada `questions` dan `submission_answers` (termasuk `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` idempotent), update RPC `replace_all_questions`, dan update 5 soal dummy.
   - Template & Parser (`src/lib/excel.ts`, `scripts/generate-templates.mjs`, `templates/template-pertanyaan-kuisioner.xlsx`): tambah kolom wajib `Fokus Section` setelah `No`, auto-grouping section saat upload agar `order_no` rapi per section.
   - API & UI (`verify-nik`, `submit`, `admin/questions`, `OperatorQuizFlow`, `AdminDashboard`): kirim `focus_section`, hitung `section_scores` di server, tampilkan header & progres per section saat pengerjaan, ringkasan skor per section pada hasil operator & modal detail admin.
+
+### Sesi 4 (2026-12-04) — Batas Waktu 20 Menit (Sticky Countdown) & Auto-Submit Timeout
+- **Permintaan User:** Batasi waktu pengisian kuisioner 20 menit sejak login operator, tampilkan timer hitung mundur sticky di bagian paling atas halaman agar tetap terlihat saat scroll ke bawah, dan auto-submit otomatis saat waktu habis (pertanyaan yang belum dijawab dihitung salah / tidak dihitung benar).
+- **Perubahan:**
+  - Database (`supabase/schema.sql`): tambah `submissions.is_timeout boolean default false` dan ubah `submission_answers.selected_answer` menjadi nullable (`NULL` untuk soal tidak terjawab saat timeout) beserta constraint-nya.
+  - API (`src/app/api/quiz/submit/route.ts`, `src/app/api/admin/results/route.ts`): dukung flag `isTimeout`, izinkan jawaban kosong saat timeout (`selected_answer: null`, `is_correct: false`), kembalikan `is_timeout` & `unanswered_count`.
+  - UI Operator (`src/components/OperatorQuizFlow.tsx`): bar countdown `sticky top-0 z-30` di paling atas (berbasis deadline wall-clock 20 menit sejak login, tetap akurat saat tab/layar sleep), warna dinamis (normal/warning ≤5 mnt/critical ≤1 mnt), auto-submit otomatis saat 00:00, serta tampilan hasil untuk soal `TIDAK DIJAWAB`.
+  - UI Admin (`src/components/AdminDashboard.tsx`): badge `Waktu Habis (Auto-Submit)` di tabel rekap dan tampilan aman untuk `selected_answer = null` di modal detail.
 
 ---
 

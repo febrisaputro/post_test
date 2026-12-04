@@ -38,7 +38,7 @@ export interface SubmissionAnswerResult {
   option_b: string;
   option_c: string;
   option_d: string;
-  selected_answer: AnswerOption;
+  selected_answer: AnswerOption | null;
   correct_answer: CorrectAnswerValue;
   is_correct: boolean;
 }
@@ -59,7 +59,9 @@ export interface SubmissionResult {
   total_questions: number;
   correct_count: number;
   wrong_count: number;
+  unanswered_count?: number;
   score_percent: number;
+  is_timeout?: boolean;
   submitted_at: string;
   section_scores: SectionScoreSummary[];
   details: SubmissionAnswerResult[];
@@ -74,5 +76,6 @@ export interface SubmissionSummary {
   correct_count: number;
   wrong_count: number;
   score_percent: number;
+  is_timeout?: boolean;
   submitted_at: string;
 }

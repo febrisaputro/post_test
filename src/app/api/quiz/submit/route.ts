@@ -14,10 +14,12 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       nik?: string;
       answers?: Record<string, string>;
+      isTimeout?: boolean;
     };
 
     const normalizedNik = (body.nik ?? "").trim().toUpperCase();
     const answers = body.answers ?? {};
+    const isTimeout = Boolean(body.isTimeout);
 
     if (!normalizedNik) {
       return NextResponse.json(
@@ -67,7 +69,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Validasi semua soal telah dijawab dengan opsi valid A-D
+    // 3. Validasi & grading jawaban (saat timeout, soal kosong diizinkan dan dihitung salah)
     const unanswered: number[] = [];
     const gradedDetails: SubmissionAnswerResult[] = [];
     let correctCount = 0;
@@ -76,14 +78,32 @@ export async function POST(request: Request) {
       const selected = String(answers[q.id] ?? "")
         .trim()
         .toUpperCase();
-      if (!VALID_OPTIONS.has(selected)) {
-        unanswered.push(q.order_no);
-        continue;
-      }
-
+      const isAnswered = VALID_OPTIONS.has(selected);
       const correctAns = String(q.correct_answer)
         .trim()
         .toUpperCase() as CorrectAnswerValue;
+
+      if (!isAnswered) {
+        unanswered.push(q.order_no);
+        if (!isTimeout) {
+          continue;
+        }
+        gradedDetails.push({
+          question_id: q.id,
+          order_no: q.order_no,
+          focus_section: (q.focus_section || "Umum").trim() || "Umum",
+          question_text: q.question_text,
+          option_a: q.option_a,
+          option_b: q.option_b,
+          option_c: q.option_c,
+          option_d: q.option_d,
+          selected_answer: null,
+          correct_answer: correctAns,
+          is_correct: false,
+        });
+        continue;
+      }
+
       const isCorrect = correctAns === "SURVEI" || selected === correctAns;
       if (isCorrect) correctCount += 1;
 
@@ -102,7 +122,7 @@ export async function POST(request: Request) {
       });
     }
 
-    if (unanswered.length > 0) {
+    if (!isTimeout && unanswered.length > 0) {
       return NextResponse.json(
         {
           error: `Masih ada pertanyaan yang belum dijawab (Nomor: ${unanswered.join(", ")}). Mohon lengkapi semua jawaban sebelum submit.`,
@@ -129,6 +149,7 @@ export async function POST(request: Request) {
         correct_count: correctCount,
         wrong_count: wrongCount,
         score_percent: scorePercent,
+        is_timeout: isTimeout,
       })
       .select("id, submitted_at")
       .single();
@@ -199,7 +220,9 @@ export async function POST(request: Request) {
       total_questions: totalQuestions,
       correct_count: correctCount,
       wrong_count: wrongCount,
+      unanswered_count: unanswered.length,
       score_percent: scorePercent,
+      is_timeout: isTimeout,
       submitted_at: submission.submitted_at,
       section_scores: sectionScores,
       details: gradedDetails,

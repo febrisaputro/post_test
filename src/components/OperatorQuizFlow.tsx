@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -8,6 +8,7 @@ import {
   Award,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Database,
   IdCard,
   Layers,
@@ -35,6 +36,14 @@ interface VerifiedOperator {
 type FlowStep = "login" | "quiz" | "result";
 
 const OPTIONS: AnswerOption[] = ["A", "B", "C", "D"];
+const QUIZ_DURATION_SECONDS = 20 * 60; // 20 menit
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
 
 function getOptionText(
   item: {
@@ -89,6 +98,28 @@ export default function OperatorQuizFlow() {
   const [highlightedUnansweredId, setHighlightedUnansweredId] = useState<
     string | null
   >(null);
+
+  // Timer 20 menit dihitung mulai dari login operator berhasil
+  const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(
+    QUIZ_DURATION_SECONDS
+  );
+  const [isAutoSubmitting, setIsAutoSubmitting] = useState(false);
+
+  const answersRef = useRef<Record<string, AnswerOption>>({});
+  const operatorRef = useRef<VerifiedOperator | null>(null);
+  const isSubmittingRef = useRef(false);
+  const hasAutoSubmittedRef = useRef(false);
+
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+
+  useEffect(() => {
+    operatorRef.current = operator;
+  }, [operator]);
+
+  const isTimeUp = step === "quiz" && deadlineMs !== null && remainingSeconds <= 0;
 
   const answeredCount = useMemo(() => {
     return questions.filter((q) => Boolean(answers[q.id])).length;
@@ -155,8 +186,15 @@ export default function OperatorQuizFlow() {
       setOperator(data.operator);
       setQuestions(data.questions);
       setAnswers({});
+      answersRef.current = {};
+      operatorRef.current = data.operator;
       setResult(null);
       setHighlightedUnansweredId(null);
+      isSubmittingRef.current = false;
+      hasAutoSubmittedRef.current = false;
+      setIsAutoSubmitting(false);
+      setDeadlineMs(Date.now() + QUIZ_DURATION_SECONDS * 1000);
+      setRemainingSeconds(QUIZ_DURATION_SECONDS);
       setStep("quiz");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
@@ -169,6 +207,7 @@ export default function OperatorQuizFlow() {
   }
 
   function handleSelectOption(questionId: string, option: AnswerOption) {
+    if (isTimeUp || isAutoSubmitting) return;
     setAnswers((prev) => ({ ...prev, [questionId]: option }));
     if (highlightedUnansweredId === questionId) {
       setHighlightedUnansweredId(null);
@@ -178,10 +217,83 @@ export default function OperatorQuizFlow() {
     }
   }
 
+  const submitAnswers = useCallback(async (isTimeout: boolean) => {
+    const currentOperator = operatorRef.current;
+    if (!currentOperator || isSubmittingRef.current) return;
+
+    isSubmittingRef.current = true;
+    setErrorMessage(null);
+    setIsLoading(true);
+    if (isTimeout) {
+      setIsAutoSubmitting(true);
+    }
+
+    try {
+      const res = await fetch("/api/quiz/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nik: currentOperator.nik,
+          answers: answersRef.current,
+          isTimeout,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMessage(data.error || "Gagal mengirim jawaban.");
+        return;
+      }
+
+      setDeadlineMs(null);
+      setResult(data as SubmissionResult);
+      setStep("result");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setErrorMessage(
+        isTimeout
+          ? "Waktu habis, namun gagal mengirim jawaban ke server. Periksa koneksi lalu tekan tombol Kirim Ulang."
+          : "Gagal mengirim jawaban ke server. Silakan coba beberapa saat lagi."
+      );
+    } finally {
+      isSubmittingRef.current = false;
+      setIsLoading(false);
+      setIsAutoSubmitting(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (step !== "quiz" || deadlineMs === null) return;
+
+    const syncTimer = () => {
+      const left = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      setRemainingSeconds(left);
+
+      if (left <= 0 && !hasAutoSubmittedRef.current) {
+        hasAutoSubmittedRef.current = true;
+        void submitAnswers(true);
+      }
+    };
+
+    syncTimer();
+    const intervalId = window.setInterval(syncTimer, 500);
+    document.addEventListener("visibilitychange", syncTimer);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", syncTimer);
+    };
+  }, [step, deadlineMs, submitAnswers]);
+
   async function handleSubmitQuiz(e: React.FormEvent) {
     e.preventDefault();
-    if (!operator) return;
+    if (!operator || isSubmittingRef.current) return;
     setErrorMessage(null);
+
+    if (isTimeUp) {
+      await submitAnswers(true);
+      return;
+    }
 
     const firstUnanswered = questions.find((q) => !answers[q.id]);
     if (firstUnanswered) {
@@ -194,51 +306,141 @@ export default function OperatorQuizFlow() {
       return;
     }
 
-    setIsLoading(true);
-    try {
-      const res = await fetch("/api/quiz/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nik: operator.nik,
-          answers,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMessage(data.error || "Gagal mengirim jawaban.");
-        return;
-      }
-
-      setResult(data as SubmissionResult);
-      setStep("result");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch {
-      setErrorMessage(
-        "Gagal mengirim jawaban ke server. Silakan coba beberapa saat lagi."
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    await submitAnswers(false);
   }
 
   function handleResetToLogin() {
     setStep("login");
     setNikInput("");
     setOperator(null);
+    operatorRef.current = null;
     setQuestions([]);
     setAnswers({});
+    answersRef.current = {};
     setResult(null);
     setErrorMessage(null);
     setHighlightedUnansweredId(null);
+    setDeadlineMs(null);
+    setRemainingSeconds(QUIZ_DURATION_SECONDS);
+    setIsAutoSubmitting(false);
+    isSubmittingRef.current = false;
+    hasAutoSubmittedRef.current = false;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const timerStatus = useMemo(() => {
+    if (remainingSeconds <= 60) return "critical" as const;
+    if (remainingSeconds <= 5 * 60) return "warning" as const;
+    return "normal" as const;
+  }, [remainingSeconds]);
+
+  const unansweredResultCount = useMemo(() => {
+    if (!result) return 0;
+    if (typeof result.unanswered_count === "number") {
+      return result.unanswered_count;
+    }
+    return result.details.filter((d) => !d.selected_answer).length;
+  }, [result]);
+
   return (
     <div className="min-h-screen flex flex-col">
+      {/* Topmost Sticky Countdown Bar saat pengisian kuisioner */}
+      {step === "quiz" && operator && (
+        <div
+          className={`sticky top-0 z-30 shadow-md transition-colors ${
+            timerStatus === "critical"
+              ? "bg-rose-600 text-white"
+              : timerStatus === "warning"
+                ? "bg-amber-500 text-slate-950"
+                : "bg-slate-900 text-white"
+          }`}
+        >
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  timerStatus === "critical"
+                    ? "bg-white/20 text-white"
+                    : timerStatus === "warning"
+                      ? "bg-slate-950/15 text-slate-950"
+                      : "bg-blue-600 text-white"
+                }`}
+              >
+                <Clock
+                  className={`w-4 h-4 ${
+                    timerStatus === "critical" ? "animate-pulse" : ""
+                  }`}
+                />
+              </div>
+              <div className="min-w-0">
+                <p
+                  className={`text-[11px] font-bold uppercase tracking-wider leading-tight truncate ${
+                    timerStatus === "warning"
+                      ? "text-slate-900/80"
+                      : "text-white/80"
+                  }`}
+                >
+                  {isTimeUp
+                    ? "Waktu Habis — Otomatis Submit"
+                    : timerStatus === "critical"
+                      ? "Waktu Hampir Habis!"
+                      : timerStatus === "warning"
+                        ? "Perhatikan Sisa Waktu"
+                        : "Sisa Waktu Pengerjaan"}
+                </p>
+                <p
+                  className={`text-xs truncate ${
+                    timerStatus === "warning"
+                      ? "text-slate-900/90"
+                      : "text-white/80"
+                  }`}
+                >
+                  Terjawab: <strong>{answeredCount}</strong> / {questions.length}{" "}
+                  soal ({progressPercent}%)
+                </p>
+              </div>
+            </div>
+
+            <div
+              className={`px-3.5 py-1.5 rounded-xl font-mono text-lg sm:text-xl font-extrabold tracking-wider tabular-nums shrink-0 ${
+                timerStatus === "critical"
+                  ? "bg-white text-rose-700 animate-pulse"
+                  : timerStatus === "warning"
+                    ? "bg-slate-950 text-amber-300"
+                    : "bg-white/10 text-white border border-white/15"
+              }`}
+              aria-live="polite"
+            >
+              {formatCountdown(remainingSeconds)}
+            </div>
+          </div>
+
+          {/* Slim progress bar di tepi bawah sticky timer */}
+          <div
+            className={`w-full h-1 ${
+              timerStatus === "warning" ? "bg-slate-950/15" : "bg-white/15"
+            }`}
+          >
+            <div
+              className={`h-full transition-all duration-300 ${
+                timerStatus === "critical"
+                  ? "bg-white"
+                  : timerStatus === "warning"
+                    ? "bg-slate-950"
+                    : "bg-blue-500"
+              }`}
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Top Navbar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
+      <header
+        className={`bg-white border-b border-slate-200 ${
+          step === "quiz" ? "" : "sticky top-0 z-20"
+        }`}
+      >
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm">
@@ -293,6 +495,16 @@ export default function OperatorQuizFlow() {
                 Hanya Nomor Induk Karyawan (NIK) yang terdaftar di database yang
                 dapat mengakses dan mengisi kuisioner ini.
               </p>
+
+              <div className="mt-4 flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm">
+                <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <span>
+                  Batas waktu pengerjaan <strong>20 menit</strong> dihitung
+                  sejak Anda masuk. Jika waktu habis, jawaban akan{" "}
+                  <strong>otomatis disubmit</strong> dan soal yang belum
+                  terjawab dihitung salah.
+                </span>
+              </div>
 
               <form onSubmit={handleVerifyNik} className="mt-6 space-y-4">
                 <div>
@@ -361,8 +573,8 @@ export default function OperatorQuizFlow() {
         {/* STEP 2: PENGISIAN PERTANYAAN */}
         {step === "quiz" && operator && (
           <form onSubmit={handleSubmitQuiz} className="space-y-6">
-            {/* Operator Info & Progress Sticky Card */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sticky top-[72px] z-10">
+            {/* Operator Info & Progress Card */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -490,6 +702,7 @@ export default function OperatorQuizFlow() {
                                           name={`question-${question.id}`}
                                           value={opt}
                                           checked={isSelected}
+                                          disabled={isTimeUp || isAutoSubmitting}
                                           onChange={() =>
                                             handleSelectOption(question.id, opt)
                                           }
@@ -538,8 +751,17 @@ export default function OperatorQuizFlow() {
             {/* Submit Bar */}
             <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
               <div className="text-sm text-slate-600">
-                Pastikan seluruh jawaban sudah sesuai sebelum menekan tombol{" "}
-                <strong className="text-slate-900">Submit Jawaban</strong>.
+                {isTimeUp ? (
+                  <span className="text-rose-700 font-medium">
+                    Waktu pengerjaan 20 menit telah berakhir. Jawaban Anda
+                    dikirim otomatis.
+                  </span>
+                ) : (
+                  <>
+                    Pastikan seluruh jawaban sudah sesuai sebelum menekan tombol{" "}
+                    <strong className="text-slate-900">Submit Jawaban</strong>.
+                  </>
+                )}
               </div>
               <button
                 type="submit"
@@ -549,7 +771,16 @@ export default function OperatorQuizFlow() {
                 {isLoading ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Menyimpan Jawaban...</span>
+                    <span>
+                      {isAutoSubmitting
+                        ? "Waktu Habis, Menyimpan..."
+                        : "Menyimpan Jawaban..."}
+                    </span>
+                  </>
+                ) : isTimeUp ? (
+                  <>
+                    <ClipboardCheck className="w-5 h-5" />
+                    <span>Kirim Ulang Jawaban</span>
                   </>
                 ) : (
                   <>
@@ -570,9 +801,17 @@ export default function OperatorQuizFlow() {
               <div className="bg-slate-900 text-white p-6 sm:p-8">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-semibold mb-3">
-                      <Database className="w-3.5 h-3.5" />
-                      <span>Hasil Tersimpan ke Database</span>
+                    <div className="flex flex-wrap items-center gap-2 mb-3">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-semibold">
+                        <Database className="w-3.5 h-3.5" />
+                        <span>Hasil Tersimpan ke Database</span>
+                      </div>
+                      {result.is_timeout && (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-semibold">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Waktu 20 Menit Habis (Auto-Submit)</span>
+                        </div>
+                      )}
                     </div>
                     <h2 className="text-2xl sm:text-3xl font-bold">
                       Hasil Kuisioner Anda
@@ -620,6 +859,11 @@ export default function OperatorQuizFlow() {
                   <p className="text-xl font-bold text-rose-600 mt-0.5">
                     {result.wrong_count}
                   </p>
+                  {unansweredResultCount > 0 && (
+                    <p className="text-[11px] text-rose-600/90 mt-0.5">
+                      ({unansweredResultCount} tidak dijawab)
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -723,10 +967,10 @@ export default function OperatorQuizFlow() {
                       </div>
 
                       {group.items.map((item: SubmissionAnswerResult) => {
-                        const selectedText = getOptionText(
-                          item,
-                          item.selected_answer
-                        );
+                        const isUnanswered = item.selected_answer === null;
+                        const selectedText = item.selected_answer
+                          ? getOptionText(item, item.selected_answer)
+                          : "";
                         const isSurvey = item.correct_answer === "SURVEI";
                         const correctText = isSurvey
                           ? ""
@@ -769,6 +1013,11 @@ export default function OperatorQuizFlow() {
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                     <span>BENAR</span>
                                   </>
+                                ) : isUnanswered ? (
+                                  <>
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>TIDAK DIJAWAB</span>
+                                  </>
                                 ) : (
                                   <>
                                     <XCircle className="w-3.5 h-3.5" />
@@ -790,12 +1039,18 @@ export default function OperatorQuizFlow() {
                                 <p className="text-xs font-bold uppercase tracking-wide opacity-80 mb-0.5">
                                   Jawaban Anda
                                 </p>
-                                <p className="font-medium">
-                                  <span className="font-bold">
-                                    {item.selected_answer}.
-                                  </span>{" "}
-                                  {selectedText}
-                                </p>
+                                {isUnanswered ? (
+                                  <p className="font-medium italic">
+                                    Tidak dijawab (waktu habis — dihitung salah)
+                                  </p>
+                                ) : (
+                                  <p className="font-medium">
+                                    <span className="font-bold">
+                                      {item.selected_answer}.
+                                    </span>{" "}
+                                    {selectedText}
+                                  </p>
+                                )}
                               </div>
 
                               {/* Jawaban Benar (selalu ditampilkan dengan jelas) */}
